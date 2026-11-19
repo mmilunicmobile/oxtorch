@@ -1,9 +1,9 @@
 use crate::{
     errors::CompilerError,
-    lexer::{self, AnnotatedToken, Atom, Lexer, OpToken, Token},
+    lexer::{self, AnnotatedToken, Atom, Lexer, Literal, OpToken, Token},
 };
 
-#[derive(PartialEq, Eq, Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub enum Expr {
     BinOp(OpToken, Box<AnnotatedExpr>, Box<AnnotatedExpr>),
     PreOp(OpToken, Box<AnnotatedExpr>),
@@ -16,10 +16,10 @@ pub enum Expr {
     ),
     IndexOp(Box<AnnotatedExpr>, Vec<AnnotatedExpr>),
     Identifier(lexer::Symbol),
-    Number(String),
+    Literal(Literal),
 }
 
-#[derive(PartialEq, Eq, Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct AnnotatedExpr {
     expr: Expr,
     pos: (usize, usize),
@@ -389,8 +389,8 @@ fn expr_bp(lexer: &mut Lexer, min_bp: u8) -> ParsingResult<AnnotatedExpr> {
             expr: Expr::Identifier(s),
             pos,
         },
-        Token::Atom(Atom::Number(s)) => AnnotatedExpr {
-            expr: Expr::Number(s),
+        Token::Atom(Atom::Literal(s)) => AnnotatedExpr {
+            expr: Expr::Literal(s),
             pos,
         },
         Token::Op(OpToken::LParen) => {

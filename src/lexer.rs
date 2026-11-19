@@ -1,13 +1,13 @@
 use crate::errors::CompilerError;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Token {
     Atom(Atom),
     Op(OpToken),
     Eof,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct AnnotatedToken {
     pub token: Token,
     pub pos: (usize, usize),
@@ -61,10 +61,17 @@ const MAX_OPERATOR_LEN: usize = 3;
 
 pub type Symbol = string_interner::DefaultSymbol;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Atom {
     Identifier(Symbol),
-    Number(String),
+    Literal(Literal),
+}
+
+#[derive(PartialEq, Debug, Clone)]
+pub enum Literal {
+    Boolean(bool),
+    Float(f64),
+    Integer(i64),
 }
 
 pub struct Lexer {
@@ -153,7 +160,7 @@ impl Lexer {
     }
 
     /// Takes until it runs into an ending of the number, or returns nothing if no valid number
-    fn take_number(letters: &mut Vec<(usize, char)>) -> Result<String, CompilerError> {
+    fn take_number(letters: &mut Vec<(usize, char)>) -> Result<Literal, CompilerError> {
         enum ParsingState {
             Start,
             Zero,
@@ -168,19 +175,30 @@ impl Lexer {
 
         let mut state = ParsingState::Start;
 
+        let mut is_float = false;
+
+        let start = letters
+            .last()
+            .expect("Really should never call this with no characters left.")
+            .0;
+        let mut end = start + 1;
+
         while let Some((a_position, a)) = letters.last() {
             if a.is_whitespace() {
                 break;
             }
+            end = *a_position + 1;
             state = match (a, state) {
                 ('0', ParsingState::Start) => ParsingState::Zero,
                 ('1'..='9', ParsingState::Start) => ParsingState::Nonzero,
                 ('0'..='9', ParsingState::Nonzero) => ParsingState::Nonzero,
                 ('.', ParsingState::Start | ParsingState::Zero | ParsingState::Nonzero) => {
+                    is_float = true;
                     ParsingState::Decimal
                 }
                 ('0'..='9', ParsingState::Decimal) => ParsingState::Decimal,
                 ('e' | 'E', ParsingState::Zero | ParsingState::Nonzero | ParsingState::Decimal) => {
+                    is_float = true;
                     ParsingState::MantissaSign
                 }
                 ('+' | '-', ParsingState::MantissaSign) => ParsingState::MantissaStart,
@@ -213,7 +231,25 @@ impl Lexer {
             letters.pop();
         }
 
-        Ok(out.iter().collect())
+        let end = end;
+
+        if is_float {
+            let res: f64 = out.iter().collect::<String>().parse().map_err(|e| {
+                CompilerError::PositionError(
+                    format!("failed to parse float: {}", e),
+                    (start, end + 1),
+                )
+            })?;
+            Ok(Literal::Float(res))
+        } else {
+            let res: i64 = out.iter().collect::<String>().parse().map_err(|e| {
+                CompilerError::PositionError(
+                    format!("failed to parse integer: {}", e),
+                    (start, end + 1),
+                )
+            })?;
+            Ok(Literal::Integer(res))
+        }
     }
 
     fn take_operator(letters: &mut Vec<(usize, char)>) -> Result<OpToken, CompilerError> {
@@ -293,12 +329,14 @@ fn get_sub_token(
 ) -> Result<AnnotatedToken, CompilerError> {
     let start = start_len - letters.len();
     let token = match a {
-        '0'..='9' => Token::Atom(Atom::Number(Lexer::take_number(letters)?)),
+        '0'..='9' => Token::Atom(Atom::Literal(Lexer::take_number(letters)?)),
         _ if a.is_alphabetic() || a == '_' => {
             let w = Lexer::take_word(letters)?;
             match w.as_str() {
                 "def" => Token::Op(OpToken::Def),
                 "as" => Token::Op(OpToken::As),
+                "true" => Token::Atom(Atom::Literal(Literal::Boolean(true))),
+                "false" => Token::Atom(Atom::Literal(Literal::Boolean(false))),
                 _ => Token::Atom(Atom::Identifier(interner(w))),
             }
         }
@@ -316,13 +354,13 @@ fn get_sub_token(
 
 #[cfg(test)]
 mod tests {
-    use crate::lexer::Lexer;
+    use crate::lexer::{Lexer, Literal};
 
     #[test]
     fn test_lexer_integer() {
         let mut number: Vec<(usize, char)> = "5-".chars().enumerate().collect();
         number.reverse();
-        assert_eq!(Lexer::take_number(&mut number), Ok(String::from("5")));
+        assert_eq!(Lexer::take_number(&mut number), Ok(Literal::Integer(5)));
     }
 
     #[test]
@@ -331,7 +369,7 @@ mod tests {
         number.reverse();
         assert_eq!(
             Lexer::take_number(&mut number),
-            Ok(String::from("532.15e2"))
+            Ok(Literal::Float(532.15e2))
         );
     }
 
@@ -361,6 +399,6 @@ mod tests {
     fn test_lexer_word_panic() {
         let mut word: Vec<(usize, char)> = "231*4".chars().enumerate().collect();
         word.reverse();
-        Lexer::take_word(&mut word);
+        Lexer::take_word(&mut word).expect("tried to take invalid word");
     }
 }

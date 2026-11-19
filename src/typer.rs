@@ -4,12 +4,6 @@ use std::{
     ops::{Add, Mul},
 };
 
-use crate::parser::Expr;
-
-pub struct TypedExpr {
-    tipe: ExpressionType,
-    expr: Expr,
-}
 
 #[derive(Clone)]
 pub struct PolyType {
@@ -132,10 +126,4 @@ pub enum ScalarType {
     Long,
     Boolean,
     Unit,
-}
-
-pub enum ExpressionType {
-    UnboundVar,
-    TypeVar,
-    Shape(ScalarType, Vec<PolyType>),
 }
