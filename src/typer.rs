@@ -4,10 +4,10 @@ use std::{
     ops::{Add, Mul},
 };
 
-use crate::{errors::CompilerError, parser::{AnnotatedExpr, Expr}};
+use crate::{errors::CompilerError, parser::Expr};
 
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PolyType {
     terms: BTreeMap<BTreeMap<String, i64>, i64>,
 }
@@ -126,16 +126,24 @@ impl fmt::Display for PolyType {
 pub struct TypedAnnotatedExpr {
     pub expr: Expr<TypedAnnotatedExpr>,
     pub pos: (usize, usize),
-    pub ty: Result<ExprType, Option<CompilerError>>,
+    pub ty: Result<ParsingExprType, Option<CompilerError>>,
 
-}
+}   
 type ParsingExprType = Option<(ExprType, bool)>;
 
+#[derive(Debug, PartialEq)]
 pub struct ExprType {
     scalar: ScalarType,
     shape: Vec<PolyType>
 }
 
+impl ExprType {
+    pub(crate) fn new(scalar: ScalarType, shape: Vec<PolyType>) -> Self {
+        Self { scalar, shape }
+    }
+}
+
+#[derive(Debug, PartialEq)]
 pub enum ScalarType {
     Float,
     Long,

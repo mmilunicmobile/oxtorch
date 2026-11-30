@@ -1,7 +1,3 @@
-def this(A: float(N,N), kingdom: integer()) as (
-    B = A;
-    B
+def matmul(A: float(N,M), B: float(M,K)): float(N,K) as (
+    sum{A[i,j] * B[j,k] -> [i,k]}
 )
-
-def tuber(): float(N,N) as (
-    1.23326246e10
