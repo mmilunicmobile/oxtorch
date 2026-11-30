@@ -1,1 +1,3 @@
-def sum(): unit() as (sum{A[i,j] * B[a,k] -> [i,k]})
+def f(a: float(A,B)): float(M,N) as (
+    a: float(M,N)
+)

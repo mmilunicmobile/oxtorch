@@ -245,12 +245,9 @@ pub fn definitions_with_functions(
             call_id: 0,
             errors: Vec::new(),
         };
-        for ty in definition
-            .input
-            .iter()
-            .map(|p| &p.v.1)
-            .chain(std::iter::once(&definition.output.v))
-        {
+        // Only inputs introduce dimensions before the body. Output annotations
+        // are checked afterward and may name dimensions first introduced by a colon.
+        for ty in definition.input.iter().map(|p| &p.v.1) {
             checker
                 .dimensions
                 .extend(ty.shape.iter().flat_map(PolyType::symbols));
@@ -1046,6 +1043,22 @@ mod tests {
         invalid(
             "def f(a: float(N,K)): unit() as (a: float(M,M); unit)",
             "incompatible dimensions",
+        );
+    }
+
+    #[test]
+    fn output_dimensions_do_not_preintroduce_body_symbols() {
+        valid("def f(a: float(N)): float(M) as (a: float(M))");
+        valid("def f(a: float(N)): float(M) as (b = a: float(M); b: float(M))");
+        // An input dimension is still rigid, even when also named in the output.
+        invalid(
+            "def f(a: float(N), b: float(M)): float(M) as (a: float(M))",
+            "incompatible dimensions",
+        );
+        // The declared output still requires an exact match after checking the body.
+        invalid(
+            "def f(a: float(N)): float(M) as (a)",
+            "declared return type",
         );
     }
 
