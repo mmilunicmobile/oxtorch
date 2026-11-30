@@ -1,9 +1,10 @@
+use core::error;
 use std::{env, fs};
 
 use itertools::Itertools;
 use string_interner::DefaultStringInterner;
 
-use crate::{errors::ErrorPrinter, lexer::Lexer, pretyper::definition};
+use crate::{errors::ErrorPrinter, lexer::Lexer, pretyper::definition, typer::definitions};
 
 mod errors;
 mod lexer;
@@ -47,7 +48,14 @@ fn main() {
                 return;
             }
 
-            println!("{:?}", pretyper_expr);
+            let typed = definitions(pretyper_expr, &interner);
+
+            if !typed.errors.is_empty() {
+                error_printer.report(&typed.errors);
+                return;
+            }
+
+            println!("{:?}", typed.definitions);
 
 
         }

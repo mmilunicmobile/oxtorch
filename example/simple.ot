@@ -1,1 +1,1 @@
-def  sum{A[i,j] * B[a,k] -> [i,k]} as (52.263)
+def sum(): unit() as (sum{A[i,j] * B[a,k] -> [i,k]})

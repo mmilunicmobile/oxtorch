@@ -1,7 +1,11 @@
-fun dotproduct(A: float(N), B: float(N)): float() {
-    sum( A * B )
-}
+def transpose(A: float(N,M)): float(M,N) as (
+    { A[i,j] -> [j,i] }
+)
 
-fun main(): float() {
-    1
-}
+def test_transpose(A: float(A,B)): float(A,A) as (
+    A @ transpose(A)
+)
+
+def main(): float() as (
+    1.0
+)
