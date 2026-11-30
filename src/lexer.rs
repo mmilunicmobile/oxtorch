@@ -72,6 +72,7 @@ pub enum Literal {
     Boolean(bool),
     Float(f64),
     Integer(i64),
+    Unit
 }
 
 pub struct Lexer {
@@ -337,6 +338,7 @@ fn get_sub_token(
                 "as" => Token::Op(OpToken::As),
                 "true" => Token::Atom(Atom::Literal(Literal::Boolean(true))),
                 "false" => Token::Atom(Atom::Literal(Literal::Boolean(false))),
+                "unit" => Token::Atom(Atom::Literal(Literal::Unit)),
                 _ => Token::Atom(Atom::Identifier(interner(w))),
             }
         }

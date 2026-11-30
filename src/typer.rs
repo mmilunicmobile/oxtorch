@@ -4,6 +4,8 @@ use std::{
     ops::{Add, Mul},
 };
 
+use crate::{errors::CompilerError, parser::{AnnotatedExpr, Expr}};
+
 
 #[derive(Clone)]
 pub struct PolyType {
@@ -121,9 +123,23 @@ impl fmt::Display for PolyType {
     }
 }
 
+pub struct TypedAnnotatedExpr {
+    pub expr: Expr<TypedAnnotatedExpr>,
+    pub pos: (usize, usize),
+    pub ty: Result<ExprType, Option<CompilerError>>,
+
+}
+type ParsingExprType = Option<(ExprType, bool)>;
+
+pub struct ExprType {
+    scalar: ScalarType,
+    shape: Vec<PolyType>
+}
+
 pub enum ScalarType {
     Float,
     Long,
     Boolean,
     Unit,
 }
+

@@ -1,7 +1,7 @@
-def this(is: my, kingdom: come) as (
-    1264e15547
+def this(A: float(N,N), kingdom: integer()) as (
+    B = A;
+    B
 )
 
 def tuber(): float(N,N) as (
     1.23326246e10
-)

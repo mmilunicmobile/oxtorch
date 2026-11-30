@@ -4,25 +4,25 @@ use crate::{
 };
 
 #[derive(PartialEq, Debug, Clone)]
-pub enum Expr {
-    BinOp(OpToken, Box<AnnotatedExpr>, Box<AnnotatedExpr>),
-    PreOp(OpToken, Box<AnnotatedExpr>),
-    PostOp(OpToken, Box<AnnotatedExpr>),
-    Call(Box<AnnotatedExpr>, Vec<AnnotatedExpr>),
+pub enum Expr<I> {
+    BinOp(OpToken, Box<I>, Box<I>),
+    PreOp(OpToken, Box<I>),
+    PostOp(OpToken, Box<I>),
+    Call(Box<AnnotatedExpr>, Vec<I>),
     Comprehension(
-        Option<Box<AnnotatedExpr>>,
-        Box<AnnotatedExpr>,
-        Vec<AnnotatedExpr>,
+        Option<Box<I>>,
+        Box<I>,
+        Vec<I>,
     ),
-    IndexOp(Box<AnnotatedExpr>, Vec<AnnotatedExpr>),
+    IndexOp(Box<I>, Vec<I>),
     Identifier(lexer::Symbol),
     Literal(Literal),
 }
 
 #[derive(PartialEq, Debug, Clone)]
 pub struct AnnotatedExpr {
-    expr: Expr,
-    pos: (usize, usize),
+    pub expr: Expr<AnnotatedExpr>,
+    pub pos: (usize, usize),
 }
 
 type ParsingResult<T> = Result<T, Vec<CompilerError>>;
