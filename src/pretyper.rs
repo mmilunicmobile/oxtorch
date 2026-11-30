@@ -23,6 +23,7 @@ pub struct Definition {
 
 #[derive(Debug, PartialEq)]
 pub enum Expression {
+    New(Vec<Pos<PolyType>>),
     Literal(Literal),
     Variable(Symbol),
     IndexExpression(Box<Pos<Expression>>, Vec<Pos<Symbol>>),
@@ -141,9 +142,7 @@ impl Lowerer<'_> {
         let Expr::Call(name, dimensions) = ty.expr else {
             return self.error("expected a scalar type followed by parentheses", ty.pos);
         };
-        // `unit` is a literal token even when used as a type constructor.
         let scalar = match name.expr {
-            Expr::Literal(Literal::Unit) => Some(ScalarType::Unit),
             Expr::Identifier(symbol) => match self.interner.resolve(symbol) {
                 Some("float") => Some(ScalarType::Float),
                 Some("int") => Some(ScalarType::Long),
@@ -204,6 +203,15 @@ impl Lowerer<'_> {
 
     fn expression(&mut self, expr: AnnotatedExpr) -> Option<Pos<Expression>> {
         let v = match expr.expr {
+            Expr::New(dimensions) => Expression::New(
+                dimensions
+                    .into_iter()
+                    .filter_map(|dimension| {
+                        let pos = dimension.pos;
+                        self.polynomial(dimension).map(|v| Pos { v, pos })
+                    })
+                    .collect(),
+            ),
             Expr::Literal(value) => Expression::Literal(value),
             Expr::Identifier(symbol) => Expression::Variable(symbol),
             Expr::Call(name, arguments) => {
@@ -333,7 +341,67 @@ mod tests {
             result.body.v,
             Expression::Variable(interner.get("a").unwrap())
         );
-        assert_eq!(lower("def f(): unit() as (unit)").unwrap().input.len(), 0);
+        assert_eq!(lower("def f(): unit() as (new())").unwrap().input.len(), 0);
+    }
+
+    #[test]
+    fn lowers_new_dimensions_as_polynomials_with_positions() {
+        let source = "def f(a: float(N,M)): unit(N,N*M+2) as (new(N, N * M + 2))";
+        let result = lower(source).unwrap();
+        let Expression::New(dimensions) = result.body.v else {
+            panic!()
+        };
+        assert_eq!(dimensions.len(), 2);
+        let n = PolyType::mon("N".into());
+        let m = PolyType::mon("M".into());
+        assert_eq!(dimensions[0].v, n);
+        assert_eq!(dimensions[1].v, &(&n * &m) + 2);
+        assert_eq!(&source[dimensions[0].pos.0..dimensions[0].pos.1], "N");
+        assert_eq!(
+            &source[dimensions[1].pos.0..dimensions[1].pos.1],
+            "N * M + 2"
+        );
+        assert_eq!(
+            &source[result.body.pos.0..result.body.pos.1],
+            "new(N, N * M + 2)"
+        );
+        assert!(
+            matches!(lower("def f(): unit() as (new())").unwrap().body.v,
+            Expression::New(dimensions) if dimensions.is_empty())
+        );
+    }
+
+    #[test]
+    fn rejects_value_expressions_in_new_dimensions() {
+        for dimension in ["true", "1.5", "g()", "a[i]", "N/2", "a=1", "new()"] {
+            let source = format!("def f(): unit() as (new({dimension}))");
+            let errors = lower(&source).unwrap_err();
+            assert_eq!(errors.len(), 1, "{source}: {errors:?}");
+            let CompilerError::PositionError(message, _) = &errors[0];
+            assert!(message.contains("shape polynomial"));
+        }
+        let errors = lower("def f(): unit() as (new(true, 1.5))").unwrap_err();
+        assert_eq!(errors.len(), 2);
+    }
+
+    #[test]
+    fn new_requires_parentheses_and_is_reserved() {
+        for source in [
+            "def f(): unit() as (new)",
+            "def f(): unit() as (new(1)",
+            "def new(): unit() as (new())",
+        ] {
+            let mut interner: DefaultStringInterner = DefaultStringInterner::new();
+            let (mut lexer, errors) = Lexer::new(source, |name| interner.get_or_intern(name));
+            assert!(errors.is_empty());
+            // Reserved `new` cannot supply an ordinary function signature, either.
+            match parser::expr(&mut lexer) {
+                Err(errors) => assert!(!errors.is_empty()),
+                Ok(definitions) => {
+                    assert!(definition(definitions.into_iter().next().unwrap(), &interner).is_err())
+                }
+            }
+        }
     }
 
     #[test]

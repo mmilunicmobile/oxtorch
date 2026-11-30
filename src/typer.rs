@@ -163,6 +163,7 @@ pub struct TypedAnnotatedExpr {
 
 #[derive(Debug, PartialEq)]
 pub enum TypedExpression {
+    New(Vec<Pos<PolyType>>),
     Literal(Literal),
     Variable(Symbol),
     IndexExpression(Box<TypedAnnotatedExpr>, Vec<Pos<Symbol>>),
@@ -429,12 +430,39 @@ impl Checker<'_> {
     fn expression(&mut self, expression: Pos<Expression>) -> TypedAnnotatedExpr {
         let pos = expression.pos;
         let (expr, ty) = match expression.v {
+            Expression::New(dimensions) => {
+                let mut invalid = false;
+                for dimension in &dimensions {
+                    if !dimension.v.symbols().is_subset(&self.dimensions) {
+                        self.fail::<()>(
+                            "`new` dimensions must use already introduced shape symbols",
+                            dimension.pos,
+                        )
+                        .ok();
+                        invalid = true;
+                    }
+                }
+                let ty = if invalid {
+                    Err(None)
+                } else {
+                    Ok(Some((
+                        ExprType::new(
+                            ScalarType::Unit,
+                            dimensions
+                                .iter()
+                                .map(|dimension| dimension.v.clone())
+                                .collect(),
+                        ),
+                        true,
+                    )))
+                };
+                (TypedExpression::New(dimensions), ty)
+            }
             Expression::Literal(literal) => {
                 let scalar = match literal {
                     Literal::Float(_) => ScalarType::Float,
                     Literal::Integer(_) => ScalarType::Long,
                     Literal::Boolean(_) => ScalarType::Boolean,
-                    Literal::Unit => ScalarType::Unit,
                 };
                 (
                     TypedExpression::Literal(literal),
@@ -880,6 +908,7 @@ fn unvisited_node(expression: Pos<Expression>) -> TypedAnnotatedExpr {
 
 fn unvisited(expression: Expression) -> TypedExpression {
     match expression {
+        Expression::New(dimensions) => TypedExpression::New(dimensions),
         Expression::Literal(value) => TypedExpression::Literal(value),
         Expression::Variable(symbol) => TypedExpression::Variable(symbol),
         Expression::Colon(value, ty) => {
@@ -944,6 +973,58 @@ mod tests {
     }
 
     #[test]
+    fn new_constructs_unit_values_with_polynomial_shapes() {
+        for (source, shape) in [
+            ("def f(): unit() as (new())", vec![]),
+            ("def f(): unit(1) as (new(1))", vec![PolyType::constant(1)]),
+            ("def f(): unit(5) as (new(5))", vec![PolyType::constant(5)]),
+            ("def f(): unit(0) as (new(0))", vec![PolyType::constant(0)]),
+            (
+                "def f(a: float(N,M)): unit(N,M) as (new(N,M))",
+                vec![PolyType::mon("N".into()), PolyType::mon("M".into())],
+            ),
+        ] {
+            let result = valid(source);
+            assert_eq!(
+                result.definitions[0].body.ty,
+                Ok(Some((ExprType::new(ScalarType::Unit, shape), true)))
+            );
+            assert!(matches!(
+                result.definitions[0].body.expr,
+                TypedExpression::New(_)
+            ));
+        }
+        valid("def f(a: float(N)): unit(2*N) as (new(N+N))");
+        valid("def f(a: float(N)): unit(N) as (new(+N + 2 - 2))");
+        valid("def f(a: float(N)): unit(N) as (new(N): unit(N))");
+        valid("def f(a: float(N)): unit(M) as (a: float(M); new(M))");
+        invalid(
+            "def f(): unit(N) as (new(N))",
+            "already introduced shape symbols",
+        );
+        // An ordinary integer variable does not introduce a shape symbol.
+        invalid(
+            "def f(N: int()): unit(N) as (new(N))",
+            "already introduced shape symbols",
+        );
+        invalid("def f(): unit() as (unit)", "must have a type and a value");
+    }
+
+    #[test]
+    fn new_domains_bind_comprehension_extents() {
+        valid("def f(): float(5) as (domain = new(5); {domain[i]; 1.0 -> [i]})");
+        valid("def f(a: float(N,M)): bool(M,N) as ({new(N,M)[i,j]; true -> [j,i]})");
+        valid("def f(a: float(N)): unit(N) as ({new(N)[i]})");
+        valid("def f(a: float(N)): bool(N) as (new(N) == new())");
+        // `new` itself does not broadcast to the declared output shape.
+        invalid("def f(): unit(5) as (new())", "declared return type");
+        invalid(
+            "def f(): unit(5) as ({new(5)})",
+            "body must have a scalar type",
+        );
+    }
+
+    #[test]
     fn snapshots_left_to_right_state_and_returns_unit_from_assignment() {
         let result = valid("def f(): int() as (a; a: int(); a = 1; a = 2; a)");
         let last = operands(&result.definitions[0].body);
@@ -967,10 +1048,10 @@ mod tests {
             panic!()
         };
         assert_eq!(variable.ty, Ok(None));
-        valid("def f(): unit() as (a: float(); unit)");
+        valid("def f(): unit() as (a: float(); new())");
         valid("def f(): int() as ((a; 1): int())");
         invalid(
-            "def f(): unit() as ((a; b): int(); unit)",
+            "def f(): unit() as ((a; b): int(); new())",
             "only a variable",
         );
         invalid(
@@ -1027,21 +1108,21 @@ mod tests {
             )))
         );
         invalid(
-            "def f(a: float(N), b: float(M)): unit() as (a: float(M); unit)",
+            "def f(a: float(N), b: float(M)): unit() as (a: float(M); new())",
             "incompatible dimensions",
         );
         invalid(
-            "def f(a: float(N)): unit() as (a: float(2*M); unit)",
+            "def f(a: float(N)): unit() as (a: float(2*M); new())",
             "fresh dimension",
         );
         valid("def f(a: float(N)): float(N) as (b = a: float(M); b = b; a)");
         invalid(
-            "def f(a: float(N)): unit() as (a: float(M); a: float(M); unit)",
+            "def f(a: float(N)): unit() as (a: float(M); a: float(M); new())",
             "incompatible dimensions",
         );
-        valid("def f(a: float(N,N)): unit() as (a: float(M,M); unit)");
+        valid("def f(a: float(N,N)): unit() as (a: float(M,M); new())");
         invalid(
-            "def f(a: float(N,K)): unit() as (a: float(M,M); unit)",
+            "def f(a: float(N,K)): unit() as (a: float(M,M); new())",
             "incompatible dimensions",
         );
     }
@@ -1129,7 +1210,7 @@ mod tests {
             "1>2",
             "1>=2",
             "true==false",
-            "unit==unit",
+            "new()==new()",
             "true&&false",
             "true||false",
             "!true",
@@ -1204,7 +1285,7 @@ mod tests {
         valid("def f(): int() as ({1})");
         valid("def f(a: float(N)): float(N) as ({a[i]})");
         valid("def f(): bool() as ({true})");
-        valid("def f(): unit() as ({unit})");
+        valid("def f(): unit() as ({new()})");
     }
 
     #[test]
@@ -1349,7 +1430,7 @@ mod tests {
     #[test]
     fn reports_independent_errors_and_marks_dependents_without_duplicates() {
         let result = invalid(
-            "def f(): int() as ((1+true); (false+unit); 1)",
+            "def f(): int() as ((1+true); (false+new()); 1)",
             "same scalar type",
         );
         assert_eq!(result.errors.len(), 2);

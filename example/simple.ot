@@ -1,3 +1,3 @@
-def f(a: float(A,B)): float(M,N) as (
-    a: float(M,N)
+def f(): float(A,A) as (
+    {new(5,5)[i,j]; 1.0 -> [i,j]}: float(A,A)
 )

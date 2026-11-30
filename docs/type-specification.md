@@ -32,3 +32,27 @@ The following exceptions:
 
 - `=` will take anything on the left and update its type based on the right value, if the left already has a type, it will ensure that its type matches that of the right
 - `:` will take anything on the left if it has no type, and will take anything on the left that matches the type expression on the right.  the right of it must be a compatible type expression. a compatible type expression is one whos variables are all either identical or unassigned. being assigned just makes you assigned.
+
+## Unit iteration domains
+
+`new(d1, ..., dn)` constructs a unit value with the given shape. Its arguments
+are shape polynomials, using integer literals, previously introduced dimension
+symbols, `+`, `-`, `*`, and unary signs. They are not ordinary value expressions,
+and the constructor does not broadcast. Dimensions named only in the declared
+return type have not yet been introduced.
+
+Examples: `new()` has type `unit()`, `new(5)` has type `unit(5)`, and
+`new(N + N)` has type `unit(2 * N)` when `N` has already been introduced.
+`new()` replaces the former `unit` value literal; `unit(...)` remains type syntax.
+
+A unit domain supplies extents for symbolic comprehension indices:
+
+```text
+def ones(a: float(N)): float(N) as (
+    domain = new(N);
+    {domain[i]; 1.0 -> [i]}
+)
+```
+
+Each indexed element is the scalar unit value. Index identifiers bind iteration
+extents; they do not provide integer coordinate values.

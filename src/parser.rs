@@ -5,15 +5,12 @@ use crate::{
 
 #[derive(PartialEq, Debug, Clone)]
 pub enum Expr<I> {
+    New(Vec<I>),
     BinOp(OpToken, Box<I>, Box<I>),
     PreOp(OpToken, Box<I>),
     PostOp(OpToken, Box<I>),
     Call(Box<AnnotatedExpr>, Vec<I>),
-    Comprehension(
-        Option<Box<I>>,
-        Box<I>,
-        Vec<I>,
-    ),
+    Comprehension(Option<Box<I>>, Box<I>, Vec<I>),
     IndexOp(Box<I>, Vec<I>),
     Identifier(lexer::Symbol),
     Literal(Literal),
@@ -393,6 +390,26 @@ fn expr_bp(lexer: &mut Lexer, min_bp: u8) -> ParsingResult<AnnotatedExpr> {
             expr: Expr::Literal(s),
             pos,
         },
+        Token::Atom(Atom::New) => {
+            expect_symbol(
+                lexer.next(),
+                Token::Op(OpToken::LParen),
+                "expected left parenthesis after `new`",
+            )?;
+            let dimensions = expr_commas(lexer, OpToken::RParen);
+            let last_token = lexer.next();
+            if last_token.token != Token::Op(OpToken::RParen) {
+                escape_to(lexer, escape_tokens());
+                return Err(vec![CompilerError::PositionError(
+                    "expected right parenthesis after `new` dimensions".to_string(),
+                    last_token.pos,
+                )]);
+            }
+            AnnotatedExpr {
+                expr: Expr::New(dimensions?),
+                pos: (pos.0, last_token.pos.1),
+            }
+        }
         Token::Op(OpToken::LParen) => {
             let lhs = expr_bp(lexer, 0);
             let lhs = match lhs {
