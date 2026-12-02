@@ -1,13 +1,17 @@
+use core::error;
 use std::{env, fs};
 
+use itertools::Itertools;
 use string_interner::DefaultStringInterner;
 
-use crate::{errors::ErrorPrinter, lexer::Lexer};
+use crate::{errors::ErrorPrinter, lexer::Lexer, pretyper::definition, typer::definitions};
 
 mod errors;
 mod lexer;
 mod parser;
 mod typer;
+mod pretyper;
+mod transpile;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -29,11 +33,32 @@ fn main() {
                 .flatten()
                 .collect();
 
-            if all_errors.is_empty() {
-                println!("{:?}", expr);
-            } else {
+            if !all_errors.is_empty() {
                 error_printer.report(&all_errors);
+                return;
             }
+
+            let parsed_expr = expr.into_iter().map(|a| definition(a, &interner));
+
+            let (pretyper_expr, pretyper_err): (Vec<_>, Vec<_>) = parsed_expr.partition_result();
+
+            let pretyper_err: Vec<_> = pretyper_err.into_iter().flatten().collect();
+
+            if !pretyper_err.is_empty() {
+                error_printer.report(&pretyper_err);
+                return;
+            }
+
+            let typed = definitions(pretyper_expr, &interner);
+
+            if !typed.errors.is_empty() {
+                error_printer.report(&typed.errors);
+                return;
+            }
+
+            println!("{:?}", typed.definitions);
+
+
         }
         Err(err) => {
             panic!("Error {} reading file '{}'.", err, path);
