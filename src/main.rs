@@ -11,6 +11,7 @@ mod lexer;
 mod parser;
 mod typer;
 mod pretyper;
+mod transpile;
 
 fn main() {
     let args: Vec<String> = env::args().collect();

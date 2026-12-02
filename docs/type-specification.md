@@ -56,3 +56,10 @@ def ones(a: float(N)): float(N) as (
 
 Each indexed element is the scalar unit value. Index identifiers bind iteration
 extents; they do not provide integer coordinate values.
+
+## Matrix-vector multiplication
+
+`@` has the signature `float(N, M), float(M) -> float(N)`. The right operand is
+interpreted as a column vector. Leading dimensions on either operand broadcast
+using the normal call rules: for example, `float(B, N, M) @ float(M)` has type
+`float(B, N)`, as does `float(N, M) @ float(B, M)`.
