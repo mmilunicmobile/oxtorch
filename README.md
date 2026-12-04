@@ -12,8 +12,8 @@ module and call its functions with PyTorch tensors.
 ## Requirements
 
 - A current stable Rust toolchain with Cargo (the project uses Rust edition 2024).
-- `python3` for generated-source syntax tests.
-- PyTorch for executing generated programs and the optional tensor execution tests.
+- Python 3.10 or later (`python3`) for generated-source syntax tests and execution.
+- PyTorch with `torch.vmap` for executing generated programs and the optional tensor execution tests.
   Compiling OxTorch to Python does not require PyTorch.
 
 Run the commands below from the repository root. To set up an optional Python
@@ -44,15 +44,14 @@ cargo run --quiet -- example/transpile.ot --output target/transpiled.py
 ```
 
 A successful compilation exits with status 0 and writes `target/transpiled.py`.
-The generated transpose function looks like this:
+The generated file includes a shared broadcasting helper. Beneath that helper,
+the transpose definition looks like this:
 
 ```python
-import torch
-
-
+@_ox_broadcast((2,), False)
 def transpose(a):
     """transpose(a: float(N,M)): float(M,N)"""
-    return torch.stack([torch.stack([a[..., i, j] for i in range(a.shape[-2])], dim=-1) for j in range(a.shape[-1])], dim=-2)
+    return torch.stack([torch.stack([torch.as_tensor(a[..., i, j]) for i in range(a.shape[-2])], dim=-1) for j in range(a.shape[-1])], dim=-2)
 ```
 
 With PyTorch installed, run the generated functions and check their results:
@@ -131,11 +130,21 @@ error: could not compile `target/type-error.ot` due to 1 previous error
 
 ## Language behavior and current limits
 
-The output is ordinary Python with `import torch`, plain functions, and a
-signature docstring for each function. Type annotations are erased. There are
-no generated runtime checks, shape solvers, function wrappers, or input conversions.
-PyTorch handles broadcasting directly. `@` is matrix-matrix multiplication;
-both operands must have at least two dimensions, with leading batch axes allowed.
+The output is Python with `import torch`, a signature docstring for each
+function, and a shared `_ox_broadcast` decorator. Declared ranks describe each
+function's core operation; extra leading dimensions are batch prefixes. The
+helper aligns prefixes at the end, requires overlapping dimensions to match
+exactly, and applies `torch.vmap` once per batch axis. Missing leading axes are
+allowed; singleton expansion of an overlapping axis is not. Scalar arguments
+are converted with `torch.as_tensor`, while existing tensors retain their
+storage and gradients. No runtime shape solver is generated.
+
+For example, `ones(a: float(N))` called with a tensor shaped `(2,3,4)` returns
+ones shaped `(2,3,4)`, with `N=4` and batch prefix `(2,3)`. This also works when
+the comprehension body is constant or only indexes an erased unit domain.
+Reductions consume declared trailing axes and preserve batch axes. `@` is
+matrix-matrix multiplication; both operands must have at least two core
+dimensions, with leading batch axes allowed.
 
 Comprehensions become nested `torch.stack` calls around Python list
 comprehensions. Output indices determine the outer axes; omitted indices follow
@@ -156,8 +165,10 @@ for evaluation order, shape types, and unit iteration domains.
 Add a `BuiltinFunction` to `builtins()` in `src/transpile.rs`, specifying its
 OxTorch name, type signature, and Python target, such as `torch.sin`. The type
 checker receives the signature, and the transpiler substitutes the target at
-call sites. The default registry is empty. Targets should already implement
-the expected PyTorch broadcasting behavior.
+call sites. The default registry is empty. Targets implement their declared
+core operation and must support `torch.vmap`. The generated adapter lifts each
+built-in over extra leading axes, so a vector-to-scalar `torch.sum` target
+reduces each vector independently rather than also summing its batch axes.
 
 Run `cargo test` for compiler tests and generated-source checks. When `python3`
 has PyTorch installed, execution tests also cover results, native broadcasting,
