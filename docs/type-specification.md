@@ -57,9 +57,11 @@ def ones(a: float(N)): float(N) as (
 Each indexed element is the scalar unit value. Index identifiers bind iteration
 extents; they do not provide integer coordinate values.
 
-## Matrix-vector multiplication
+## Matrix multiplication
 
-`@` has the signature `float(N, M), float(M) -> float(N)`. The right operand is
-interpreted as a column vector. Leading dimensions on either operand broadcast
-using the normal call rules: for example, `float(B, N, M) @ float(M)` has type
-`float(B, N)`, as does `float(N, M) @ float(B, M)`.
+`@` has the signature `float(N, M), float(M, K) -> float(N, K)` and
+transpiles directly to PyTorch's `@`. Both operands must have at least two
+dimensions. Leading dimensions broadcast using the normal call rules:
+`float(B, N, M) @ float(M, K)` and
+`float(N, M) @ float(B, M, K)` both have type `float(B, N, K)`.
+Matrix-vector and vector-vector multiplication are not accepted.

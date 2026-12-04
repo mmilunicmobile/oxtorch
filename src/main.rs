@@ -1,17 +1,21 @@
-use core::error;
 use std::{env, fs};
 
 use itertools::Itertools;
 use string_interner::DefaultStringInterner;
 
-use crate::{errors::ErrorPrinter, lexer::Lexer, pretyper::definition, typer::definitions};
+use crate::{
+    errors::ErrorPrinter,
+    lexer::Lexer,
+    pretyper::definition,
+    typer::{definitions, definitions_with_functions},
+};
 
 mod errors;
 mod lexer;
 mod parser;
-mod typer;
 mod pretyper;
 mod transpile;
+mod typer;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -49,16 +53,23 @@ fn main() {
                 return;
             }
 
-            let typed = definitions(pretyper_expr, &interner);
+            let builtins = transpile::builtins();
+            let functions = transpile::builtin_signatures(&builtins, &mut interner);
+            let typed = if functions.is_empty() {
+                definitions(pretyper_expr, &interner)
+            } else {
+                definitions_with_functions(pretyper_expr, &interner, functions)
+            };
 
             if !typed.errors.is_empty() {
                 error_printer.report(&typed.errors);
                 return;
             }
 
-            println!("{:?}", typed.definitions);
-
-
+            match transpile::transpile_to_torch(&typed.definitions, &interner, &builtins) {
+                Ok(source) => print!("{source}"),
+                Err(error) => error_printer.report(&[error]),
+            }
         }
         Err(err) => {
             panic!("Error {} reading file '{}'.", err, path);

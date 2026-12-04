@@ -14,7 +14,7 @@ use crate::{
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PolyType {
-    terms: BTreeMap<BTreeMap<String, i64>, i64>,
+    pub(crate) terms: BTreeMap<BTreeMap<String, i64>, i64>,
 }
 
 impl PolyType {
@@ -740,12 +740,13 @@ impl Checker<'_> {
         let signature = if matches!(operation, At) {
             let n = PolyType::mon("N".into());
             let m = PolyType::mon("M".into());
+            let k = PolyType::mon("K".into());
             FunctionType {
                 input: vec![
                     ExprType::new(scalar, vec![n.clone(), m.clone()]),
-                    ExprType::new(scalar, vec![m]),
+                    ExprType::new(scalar, vec![m, k.clone()]),
                 ],
-                output: ExprType::new(scalar, vec![n]),
+                output: ExprType::new(scalar, vec![n, k]),
             }
         } else {
             FunctionType {
@@ -1197,7 +1198,7 @@ mod tests {
     }
 
     #[test]
-    fn operator_signatures_and_matrix_vector_multiplication() {
+    fn operator_signatures_and_matrix_multiplication() {
         for expression in ["1+2", "1-2", "1*2", "1/2", "+1", "-1"] {
             valid(&format!("def f(): int() as ({expression})"));
         }
@@ -1219,25 +1220,30 @@ mod tests {
         invalid("def f(): float() as (1+2.0)", "same scalar type");
         invalid("def f(): bool() as (true<false)", "does not accept");
         invalid("def f(): bool() as (!1)", "does not accept");
-        valid("def f(a: float(N,M), b: float(M)): float(N) as (a@b)");
-        valid("def f(a: float(2,3), b: float(3)): float(2) as (a@b)");
-        valid("def f(a: float(B,N,M), b: float(M)): float(B,N) as (a@b)");
-        valid("def f(a: float(N,M), b: float(B,M)): float(B,N) as (a@b)");
-        valid("def f(a: float(B,N,M), b: float(B,M)): float(B,N) as (a@b)");
+        valid("def f(a: float(N,M), b: float(M,K)): float(N,K) as (a@b)");
+        valid("def f(a: float(2,3), b: float(3,4)): float(2,4) as (a@b)");
+        valid("def f(a: float(B,N,M), b: float(M,K)): float(B,N,K) as (a@b)");
+        valid("def f(a: float(N,M), b: float(B,M,K)): float(B,N,K) as (a@b)");
+        valid("def f(a: float(B,N,M), b: float(B,M,K)): float(B,N,K) as (a@b)");
+        valid("def f(a: float(B,C,N,M), b: float(C,M,K)): float(B,C,N,K) as (a@b)");
         invalid(
-            "def f(a: float(B,N,M), b: float(C,M)): float(B,N) as (a@b)",
+            "def f(a: float(B,N,M), b: float(C,M,K)): float(B,N,K) as (a@b)",
             "broadcast prefixes",
+        );
+        invalid(
+            "def f(a: float(N,M), b: float(M)): float(N) as (a@b)",
+            "incompatible type or rank",
         );
         invalid(
             "def f(a: float(N), b: float(N)): float() as (a@b)",
             "incompatible type or rank",
         );
         invalid(
-            "def f(a: float(N,M), b: float(L)): float(N) as (a@b)",
+            "def f(a: float(N,M), b: float(L,K)): float(N,K) as (a@b)",
             "dimensions do not match",
         );
         invalid(
-            "def f(a: int(N,M), b: int(M)): int(N) as (a@b)",
+            "def f(a: int(N,M), b: int(M,K)): int(N,K) as (a@b)",
             "does not accept",
         );
         valid("def f(a: float(N), b: float(N)): bool(N) as (a<b)");

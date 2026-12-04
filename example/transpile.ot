@@ -1,0 +1,12 @@
+def transpose(a: float(N,M)): float(M,N) as (
+    {a[i,j] -> [j,i]}
+)
+
+def matmul(a: float(N,M), b: float(M,K)): float(N,K) as (
+    a @ b
+)
+
+def ones(a: float(N)): float(N) as (
+    domain = new(N);
+    {domain[i]; 1.0 -> [i]}
+)
