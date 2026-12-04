@@ -373,14 +373,14 @@ impl Generator<'_> {
                         self.name(*symbol),
                         extents[symbol]
                     );
-                    if axis >= output.len() {
-                        if let Some(prefix) = prefix {
-                            let Variable(symbol) = prefix.expr else {
-                                unreachable!()
-                            };
-                            expression = format!("{}({expression})", self.target(symbol));
-                            rank -= 1;
-                        }
+                    if axis >= output.len()
+                        && let Some(prefix) = prefix
+                    {
+                        let Variable(symbol) = prefix.expr else {
+                            unreachable!()
+                        };
+                        expression = format!("{}({expression})", self.target(symbol));
+                        rank -= 1;
                     }
                 }
                 expression

@@ -305,10 +305,7 @@ impl Lowerer<'_> {
                 Expression::IndexExpression(Box::new(value?), indices)
             }
             Expr::Comprehension(prefix, body, indices) => {
-                let prefix = match prefix {
-                    Some(prefix) => Some(self.expression(*prefix).map(Box::new)),
-                    None => None,
-                };
+                let prefix = prefix.map(|prefix| self.expression(*prefix).map(Box::new));
                 let body = self.expression(*body);
                 let indices = indices
                     .into_iter()
